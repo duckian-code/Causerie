@@ -830,3 +830,46 @@ fn difficulty_skip_stops_at_a1() {
         .all(|item| item.administered_difficulty == "A1"));
     assert_eq!(a.status, "completed");
 }
+#[test]
+fn demo_answers_are_gated_and_keep_difficulty_stable() {
+    let mut a = attempt();
+    let view = public_view(&a);
+    let items = view["block"]["items"].as_array().unwrap();
+    if !cfg!(all(debug_assertions, feature = "assessment-demo")) {
+        assert!(items.iter().all(|item| item.get("demoOptionId").is_none()));
+        return;
+    }
+    let answers: Answers = items.iter().map(|item| (
+        item["id"].as_str().unwrap().to_owned(),
+        item["demoOptionId"].as_str().expect("demo answer").to_owned(),
+    )).collect();
+    a.submit(0, &answers, now()).unwrap();
+    for skill in &a.scoring_policy.included_skills {
+        let correctness: Vec<_> = a.blocks[0].items.iter()
+            .filter(|item| &item.skill == skill)
+            .map(|item| item.correct).collect();
+        assert_eq!(correctness, vec![Some(true), Some(true), Some(false), Some(false)]);
+    }
+    a.next_block(&banks().unwrap(), &Seen::new(), now()).unwrap();
+    assert!(a.blocks[1].items.iter().all(|item|
+        item.administered_difficulty == a.config.starting_level));
+}
+
+#[test]
+fn demo_perfect_answers_are_gated_and_score_all_correct() {
+    let mut a = attempt();
+    let view = public_view(&a);
+    let items = view["block"]["items"].as_array().unwrap();
+    if !cfg!(all(debug_assertions, feature = "assessment-demo")) {
+        assert!(items.iter().all(|item| item.get("demoCorrectOptionId").is_none()));
+        return;
+    }
+    let answers: Answers = items.iter().map(|item| (
+        item["id"].as_str().unwrap().to_owned(),
+        item["demoCorrectOptionId"].as_str().expect("perfect demo answer").to_owned(),
+    )).collect();
+    a.submit(0, &answers, now()).unwrap();
+    assert!(a.blocks[0].items.iter().all(|item| item.correct == Some(true)));
+    a.next_block(&banks().unwrap(), &Seen::new(), now()).unwrap();
+    assert!(a.blocks[1].items.iter().all(|item| item.administered_difficulty == "B2"));
+}

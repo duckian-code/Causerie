@@ -57,6 +57,8 @@ export interface ActiveAssessment {
             prompt: string;
             passage: Passage | null;
             options: OptionItem[];
+            demoOptionId?: string;
+            demoCorrectOptionId?: string;
         }[];
     };
 }

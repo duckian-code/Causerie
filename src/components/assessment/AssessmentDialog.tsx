@@ -202,6 +202,52 @@ export function AssessmentDialog({ userId, onClose, onCompleted }: {
         setCurrentQuestionIndex(index);
     }
 
+    function completeDemoSection(allCorrect = false) {
+        if (!import.meta.env.DEV || !active || !currentQuestion ||
+            busyRef.current || answersLocked) return;
+
+        const section = active.block.items.filter(item => item.skill === currentQuestion.skill);
+        if (section.length !== 4) {
+            setError("Demo completion requires four questions in this category.");
+            return;
+        }
+        const answerField = allCorrect ? "demoCorrectOptionId" : "demoOptionId";
+        if (section.some(item =>
+            !item[answerField] || !item.options.some(option => option.id === item[answerField])
+        )) {
+            setError("Demo mode is not enabled. Restart with: npm run tauri -- dev --features assessment-demo");
+            return;
+        }
+        setError(null);
+
+        const nextAnswers = { ...answers };
+        for (const item of section) nextAnswers[item.id] = item[answerField]!;
+        setAnswers(nextAnswers);
+        setStruckOptions(previous => {
+            const next = { ...previous };
+            for (const item of section) delete next[item.id];
+            return next;
+        });
+
+        const firstUnanswered = active.block.items.findIndex(item => !nextAnswers[item.id]);
+        if (firstUnanswered === -1) {
+            const availableIndices = active.block.items.flatMap((item, index) =>
+                nextAnswers[item.id] === TOO_DIFFICULT_ANSWER ? [] : [index]);
+            setCurrentQuestionIndex(availableIndices[availableIndices.length - 1] ?? questionCount - 1);
+            frozenSubmission.current = {
+                blockIndex: active.block.index,
+                answers: { ...nextAnswers },
+            };
+            setRetryingSubmission(true);
+            const submission = frozenSubmission.current;
+            void run(() => assessments.submit(userId, id, submission.blockIndex, submission.answers));
+            return;
+        }
+        const nextUnanswered = active.block.items.findIndex((item, index) =>
+            index > currentQuestionIndex && !nextAnswers[item.id]);
+        setCurrentQuestionIndex(nextUnanswered !== -1 ? nextUnanswered : firstUnanswered);
+    }
+
     function confirmDifficultySkip() {
         if (
             !active ||
@@ -450,7 +496,23 @@ export function AssessmentDialog({ userId, onClose, onCompleted }: {
                     </div>
 
                     <p className="assessment-total-answered" role="status">
-                        <strong>{totalAnswered}</strong> total questions answered
+                        <strong>{totalAnswered}</strong> total {import.meta.env.DEV ? (
+                            <button
+                                type="button"
+                                className="assessment-demo-trigger"
+                                disabled={answersLocked}
+                                aria-label="Complete current category with all answers correct for demo"
+                                onClick={() => completeDemoSection(true)}
+                            >questions</button>
+                        ) : "questions"}{" "}{import.meta.env.DEV ? (
+                            <button
+                                type="button"
+                                className="assessment-demo-trigger"
+                                disabled={answersLocked}
+                                aria-label="Auto-complete current category for demo"
+                                onClick={() => completeDemoSection(false)}
+                            >answered</button>
+                        ) : "answered"}
                     </p>
                 </div>
 

@@ -730,18 +730,54 @@ pub fn score(a: &Attempt) -> Results {
     }
 }
 
-/// Never expose answer keys, previous-block correctness or explanations during a test
+/// Normal builds omit answer keys; the explicit debug demo feature supplies preset answers.
 pub fn public_view(a: &Attempt) -> serde_json::Value {
     if a.status == "completed" {
         return serde_json::to_value(a).expect("serializable attempt");
     }
-    let b = a.blocks.last().expect("issued block");
-    serde_json::json!({ "id": a.id, "userId": a.user_id, "language": a.language,
+    let block = a.blocks.last().expect("issued block");
+    let items: Vec<serde_json::Value> = block.items.iter().map(|item| {
+        let public_item = serde_json::json!({
+            "id": item.question.id,
+            "skill": item.skill,
+            "administeredDifficulty": item.administered_difficulty,
+            "prompt": item.question.prompt,
+            "passage": item.passage,
+            "options": item.displayed_option_order.iter().map(|id| {
+                item.question.options.iter().find(|option| &option.id == id)
+                    .expect("validated option")
+            }).collect::<Vec<_>>()
+        });
+        #[cfg(all(debug_assertions, feature = "assessment-demo"))]
+        {
+            let mut public_item = public_item;
+            let category_items: Vec<_> = block.items.iter()
+                .filter(|other| other.skill == item.skill).collect();
+            if category_items.len() == 4 {
+                let position = category_items.iter()
+                    .position(|other| other.question.id == item.question.id)
+                    .expect("question belongs to its category");
+                let option_id = if position < 2 {
+                    &item.question.correct_option_id
+                } else {
+                    &item.question.options.iter()
+                        .find(|option| option.id != item.question.correct_option_id)
+                        .expect("validated incorrect option").id
+                };
+                public_item["demoOptionId"] = serde_json::json!(option_id);
+                public_item["demoCorrectOptionId"] = serde_json::json!(item.question.correct_option_id);
+            }
+            public_item
+        }
+        #[cfg(not(all(debug_assertions, feature = "assessment-demo")))]
+        { public_item }
+    }).collect();
+    serde_json::json!({
+        "id": a.id, "userId": a.user_id, "language": a.language,
         "status": a.status, "config": a.config, "scoringPolicy": a.scoring_policy,
-        "answeredQuestionCount": a.blocks.iter().filter(|b| b.submitted_at.is_some()).map(|b| b.items.len()).sum::<usize>(),
-        "block": { "index": b.index, "phase": b.phase, "items": b.items.iter().map(|i| serde_json::json!({
-            "id": i.question.id, "skill": i.skill, "administeredDifficulty": i.administered_difficulty,
-            "prompt": i.question.prompt, "passage": i.passage,
-            "options": i.displayed_option_order.iter().map(|id| i.question.options.iter().find(|o| &o.id == id).unwrap()).collect::<Vec<_>>()
-        })).collect::<Vec<_>>() } })
+        "answeredQuestionCount": a.blocks.iter()
+            .filter(|block| block.submitted_at.is_some())
+            .map(|block| block.items.len()).sum::<usize>(),
+        "block": { "index": block.index, "phase": block.phase, "items": items }
+    })
 }

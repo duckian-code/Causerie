@@ -1254,3 +1254,27 @@
     .settings-modal .assessment-completion .profile-proficiency-skills > div { grid-template-rows: auto; grid-template-columns: 1fr auto; align-items: center; padding: 0.75rem 0; text-align: left; }
     .settings-modal .assessment-completion .profile-proficiency-skills > div + div { border-left: 0; border-top: 1px solid var(--color-border); }
 }
+
+/* Demo trigger looks exactly like the surrounding status text. */
+.settings-modal.assessment-dialog .assessment-test .assessment-total-answered button.assessment-demo-trigger,
+.settings-modal.assessment-dialog .assessment-test .assessment-total-answered button.assessment-demo-trigger:hover,
+.settings-modal.assessment-dialog .assessment-test .assessment-total-answered button.assessment-demo-trigger:active,
+.settings-modal.assessment-dialog .assessment-test .assessment-total-answered button.assessment-demo-trigger:disabled {
+    display: inline;
+    appearance: none;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-decoration: none;
+    vertical-align: baseline;
+    box-shadow: none;
+    opacity: 1;
+    cursor: text;
+}
